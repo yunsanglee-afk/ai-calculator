@@ -109,6 +109,36 @@
     #overlay button:hover { background: #2b6cb0; }
 
     #score-display { display: none; }
+
+    .lives {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .heart {
+      font-size: 20px;
+      transition: all 0.3s;
+    }
+
+    .heart.lost {
+      filter: grayscale(1);
+      opacity: 0.3;
+    }
+
+    @keyframes flash {
+      0%,100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    .flash-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(239, 68, 68, 0.3);
+      pointer-events: none;
+      z-index: 5;
+      animation: flash 0.4s ease 3;
+    }
   </style>
 </head>
 <body>
@@ -128,6 +158,10 @@
     <div class="panel-box">
       <h3>라인</h3>
       <div class="value" id="lines">0</div>
+    </div>
+    <div class="panel-box">
+      <h3>목숨</h3>
+      <div class="lives" id="lives-display"></div>
     </div>
     <div class="panel-box">
       <h3>다음</h3>
@@ -180,7 +214,8 @@ const SHAPES = [
   [[0,0,7],[7,7,7],[0,0,0]],                   // L
 ];
 
-let grid, piece, nextPiece, score, level, lines, gameOver, paused, dropInterval, lastTime, animId;
+const MAX_LIVES = 3;
+let grid, piece, nextPiece, score, level, lines, lives, gameOver, paused, dropInterval, lastTime, animId;
 
 function createGrid() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
@@ -210,20 +245,57 @@ function valid(s, dx = 0, dy = 0, newShape = null) {
   return true;
 }
 
+function loseLife() {
+  lives--;
+  updateLivesDisplay();
+  if (lives <= 0) {
+    endGame();
+    return false;
+  }
+  // 화면 깜빡임 효과
+  const flash = document.createElement('div');
+  flash.className = 'flash-overlay';
+  document.body.appendChild(flash);
+  setTimeout(() => flash.remove(), 1200);
+
+  // 현재 판 초기화 후 계속 진행
+  grid = createGrid();
+  piece = randomPiece();
+  nextPiece = randomPiece();
+  dropAcc = 0;
+  drawNext();
+  return true;
+}
+
+function updateLivesDisplay() {
+  const el = document.getElementById('lives-display');
+  el.innerHTML = '';
+  for (let i = 0; i < MAX_LIVES; i++) {
+    const h = document.createElement('span');
+    h.className = 'heart' + (i >= lives ? ' lost' : '');
+    h.textContent = '❤️';
+    el.appendChild(h);
+  }
+}
+
 function lock() {
+  let topOut = false;
   piece.shape.forEach((row, r) => {
     row.forEach((val, c) => {
       if (val) {
         const ny = piece.y + r;
-        if (ny < 0) { endGame(); return; }
+        if (ny < 0) { topOut = true; return; }
         grid[ny][piece.x + c] = val;
       }
     });
   });
+  if (topOut) { loseLife(); return; }
   clearLines();
   piece = nextPiece;
   nextPiece = randomPiece();
-  if (!valid(piece)) { endGame(); return; }
+  if (!valid(piece)) {
+    if (!loseLife()) return;
+  }
   drawNext();
 }
 
@@ -338,11 +410,12 @@ function loop(ts = 0) {
 function startGame() {
   document.getElementById('overlay').style.display = 'none';
   grid = createGrid();
-  score = 0; level = 1; lines = 0;
+  score = 0; level = 1; lines = 0; lives = MAX_LIVES;
   dropInterval = 800; gameOver = false; paused = false; dropAcc = 0;
   document.getElementById('score').textContent = 0;
   document.getElementById('level').textContent = 1;
   document.getElementById('lines').textContent = 0;
+  updateLivesDisplay();
   piece = randomPiece();
   nextPiece = randomPiece();
   drawNext();
